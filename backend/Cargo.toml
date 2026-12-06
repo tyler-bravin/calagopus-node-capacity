@@ -1,0 +1,20 @@
+[package]
+name = "dev_tylerbravin_capacity"
+description = "Admin dashboard showing allocated vs actually-used memory and disk per node."
+authors = ["Tyler Bravin"]
+version = "1.0.0"
+edition = { workspace = true }
+
+[dependencies]
+shared = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+tokio = { workspace = true }
+sqlx = { workspace = true }
+uuid = { workspace = true }
+serde = { workspace = true }
+utoipa = { workspace = true }
+utoipa-axum = { workspace = true }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
+axum = { workspace = true }
