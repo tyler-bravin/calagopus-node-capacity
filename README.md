@@ -14,9 +14,7 @@ Package name: `dev.tylerbravin.capacity` · Requires panel `>=1.2.10` · Tested 
 
 <br>
 
-<!-- Add docs/screenshots/node-capacity.png, then uncomment:
 <img src="./docs/screenshots/node-capacity.png" alt="Node Capacity page showing two nodes with allocated vs used memory and disk meters, an overallocation warning and per-server tables">
--->
 
 ---
 
