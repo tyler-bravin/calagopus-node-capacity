@@ -35,9 +35,14 @@ mod get {
         /// What the node is configured to offer, in MiB.
         memory: i64,
         disk: i64,
-        /// Sum of server limits on this node, in MiB.
+        /// Sum of server limits on this node, in MiB. Unlimited servers (limit 0) add nothing.
         memory_allocated: i64,
         disk_allocated: i64,
+        /// Servers on this node with no memory / disk limit.
+        memory_unlimited_servers: usize,
+        disk_unlimited_servers: usize,
+        /// Number of servers on the node (also set when the per-server list is hidden).
+        server_count: usize,
         /// Sum of live server usage, in MiB.
         memory_used: Option<u64>,
         disk_used: Option<u64>,
@@ -51,6 +56,9 @@ mod get {
     #[derive(ToSchema, Serialize)]
     struct Response {
         nodes: Vec<NodeCapacity>,
+        /// False when the caller lacks `servers.read`: node totals are still returned,
+        /// but each node's `servers` list is empty.
+        servers_visible: bool,
     }
 
     #[utoipa::path(get, path = "/", responses(
@@ -58,8 +66,9 @@ mod get {
         (status = UNAUTHORIZED, body = ApiError),
     ))]
     pub async fn route(state: GetState, permissions: GetPermissionManager) -> ApiResponseResult {
+        // The page is listed for `nodes.read`; the per-server breakdown also needs `servers.read`.
         permissions.has_admin_permission("nodes.read")?;
-        permissions.has_admin_permission("servers.read")?;
+        let servers_visible = permissions.has_admin_permission("servers.read").is_ok();
 
         let db = state.database.read();
 
@@ -153,19 +162,29 @@ mod get {
                     disk: node_disk,
                     memory_allocated: servers.iter().map(|s| s.memory_limit).sum(),
                     disk_allocated: servers.iter().map(|s| s.disk_limit).sum(),
+                    memory_unlimited_servers: servers
+                        .iter()
+                        .filter(|s| s.memory_limit == 0)
+                        .count(),
+                    disk_unlimited_servers: servers.iter().filter(|s| s.disk_limit == 0).count(),
+                    server_count: servers.len(),
                     memory_used: reachable.then_some(memory_used_total),
                     disk_used: reachable.then_some(disk_used_total),
                     host_memory_total: overview.as_ref().map(|o| o.memory.total_bytes / MIB),
                     host_memory_used: overview.as_ref().map(|o| o.memory.used_bytes / MIB),
                     reachable,
-                    servers,
+                    servers: if servers_visible { servers } else { Vec::new() },
                 }
             }
         });
 
         let nodes = futures_util::future::join_all(futures).await;
 
-        ApiResponse::new_serialized(Response { nodes }).ok()
+        ApiResponse::new_serialized(Response {
+            nodes,
+            servers_visible,
+        })
+        .ok()
     }
 }
 

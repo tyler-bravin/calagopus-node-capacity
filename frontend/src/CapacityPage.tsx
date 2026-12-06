@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { axiosInstance, httpErrorToHuman } from '@/api/axios.ts';
 import AdminContentContainer from '@/elements/containers/AdminContentContainer.tsx';
 import Card from '@/elements/data-display/Card.tsx';
+import TableLink from '@/elements/data-display/TableLink.tsx';
 
 interface ServerCapacity {
   uuid: string;
@@ -22,6 +23,9 @@ interface NodeCapacity {
   disk: number;
   memory_allocated: number;
   disk_allocated: number;
+  memory_unlimited_servers: number;
+  disk_unlimited_servers: number;
+  server_count: number;
   memory_used: number | null;
   disk_used: number | null;
   host_memory_total: number | null;
@@ -46,11 +50,13 @@ function Meter({
   label,
   capacity,
   allocated,
+  unlimited,
   used,
 }: {
   label: string;
   capacity: number;
   allocated: number;
+  unlimited: number;
   used: number | null;
 }) {
   const allocatedPct = percent(allocated, capacity);
@@ -64,6 +70,12 @@ function Meter({
           {formatMiB(used)} used · {formatMiB(allocated)} allocated · {formatMiB(capacity)} capacity
         </Text>
       </Group>
+      {unlimited > 0 && (
+        <Text size='xs' c='yellow'>
+          {unlimited} {unlimited === 1 ? 'server has' : 'servers have'} no {label.toLowerCase()} limit and{' '}
+          {unlimited === 1 ? 'is' : 'are'} not counted in &ldquo;allocated&rdquo;.
+        </Text>
+      )}
       <Tooltip label={`Allocated: ${allocatedPct.toFixed(0)}% of capacity`}>
         <Progress value={Math.min(allocatedPct, 100)} color={allocationColour(allocatedPct)} size='lg' />
       </Tooltip>
@@ -79,7 +91,7 @@ function Meter({
   );
 }
 
-function NodeCard({ node }: { node: NodeCapacity }) {
+function NodeCard({ node, serversVisible }: { node: NodeCapacity; serversVisible: boolean }) {
   return (
     <Card>
       <Stack>
@@ -97,40 +109,64 @@ function NodeCard({ node }: { node: NodeCapacity }) {
           </Group>
         </Group>
 
-        <Meter label='Memory' capacity={node.memory} allocated={node.memory_allocated} used={node.memory_used} />
-        <Meter label='Disk' capacity={node.disk} allocated={node.disk_allocated} used={node.disk_used} />
+        <Meter
+          label='Memory'
+          capacity={node.memory}
+          allocated={node.memory_allocated}
+          unlimited={node.memory_unlimited_servers}
+          used={node.memory_used}
+        />
+        <Meter
+          label='Disk'
+          capacity={node.disk}
+          allocated={node.disk_allocated}
+          unlimited={node.disk_unlimited_servers}
+          used={node.disk_used}
+        />
 
-        <Table striped highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Server</Table.Th>
-              <Table.Th>State</Table.Th>
-              <Table.Th>Memory used / limit</Table.Th>
-              <Table.Th>Disk used / limit</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {node.servers.map((server) => (
-              <Table.Tr key={server.uuid}>
-                <Table.Td>
-                  <a href={`/admin/servers/${server.uuid}`}>{server.name}</a>
-                </Table.Td>
-                <Table.Td>
-                  <Badge variant='dot' color={server.state === 'running' ? 'teal' : 'gray'}>
-                    {server.state ?? 'unknown'}
-                  </Badge>
-                </Table.Td>
-                <Table.Td>
-                  {formatMiB(server.memory_used)} /{' '}
-                  {server.memory_limit === 0 ? 'unlimited' : formatMiB(server.memory_limit)}
-                </Table.Td>
-                <Table.Td>
-                  {formatMiB(server.disk_used)} / {server.disk_limit === 0 ? 'unlimited' : formatMiB(server.disk_limit)}
-                </Table.Td>
+        {!serversVisible ? (
+          <Text size='sm' c='dimmed'>
+            {node.server_count} {node.server_count === 1 ? 'server' : 'servers'}. You need the servers.read permission
+            to see the per-server breakdown.
+          </Text>
+        ) : node.servers.length === 0 ? (
+          <Text size='sm' c='dimmed'>
+            No servers on this node.
+          </Text>
+        ) : (
+          <Table striped highlightOnHover>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>Server</Table.Th>
+                <Table.Th>State</Table.Th>
+                <Table.Th>Memory used / limit</Table.Th>
+                <Table.Th>Disk used / limit</Table.Th>
               </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
+            </Table.Thead>
+            <Table.Tbody>
+              {node.servers.map((server) => (
+                <Table.Tr key={server.uuid}>
+                  <Table.Td>
+                    <TableLink to={`/admin/servers/${server.uuid}`}>{server.name}</TableLink>
+                  </Table.Td>
+                  <Table.Td>
+                    <Badge variant='dot' color={server.state === 'running' ? 'teal' : 'gray'}>
+                      {server.state ?? 'unknown'}
+                    </Badge>
+                  </Table.Td>
+                  <Table.Td>
+                    {formatMiB(server.memory_used)} /{' '}
+                    {server.memory_limit === 0 ? 'unlimited' : formatMiB(server.memory_limit)}
+                  </Table.Td>
+                  <Table.Td>
+                    {formatMiB(server.disk_used)} /{' '}
+                    {server.disk_limit === 0 ? 'unlimited' : formatMiB(server.disk_limit)}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
       </Stack>
     </Card>
   );
@@ -143,12 +179,13 @@ export default function CapacityPage() {
     queryKey: ['dev.tylerbravin.capacity'],
     queryFn: async () => {
       const { data } = await axiosInstance.get('/api/admin/extensions/dev.tylerbravin.capacity');
-      return data.nodes as NodeCapacity[];
+      return data as { nodes: NodeCapacity[]; servers_visible: boolean };
     },
     refetchInterval: 30_000,
   });
 
-  const nodes = (data ?? []).map((node) => ({
+  const serversVisible = data?.servers_visible ?? true;
+  const nodes = (data?.nodes ?? []).map((node) => ({
     ...node,
     servers: node.servers.filter((s) => s.name.toLowerCase().includes(search.toLowerCase())),
   }));
@@ -166,8 +203,9 @@ export default function CapacityPage() {
         <Alert color='red'>{httpErrorToHuman(error)}</Alert>
       ) : (
         <Stack>
+          {nodes.length === 0 && <Text c='dimmed'>No nodes yet.</Text>}
           {nodes.map((node) => (
-            <NodeCard key={node.uuid} node={node} />
+            <NodeCard key={node.uuid} node={node} serversVisible={serversVisible} />
           ))}
         </Stack>
       )}
