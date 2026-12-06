@@ -78,7 +78,12 @@ mod get {
             servers_by_node
                 .entry(row.get("node_uuid"))
                 .or_default()
-                .push((row.get("uuid"), row.get("name"), row.get("memory"), row.get("disk")));
+                .push((
+                    row.get("uuid"),
+                    row.get("name"),
+                    row.get("memory"),
+                    row.get("disk"),
+                ));
         }
 
         let futures = node_rows.iter().map(|row| {
@@ -103,10 +108,11 @@ mod get {
                     .and_then(Result::ok);
 
                     if let Ok(client) = node.api_client(&state.database).await {
-                        overview = tokio::time::timeout(WINGS_TIMEOUT, client.get_system_overview())
-                            .await
-                            .ok()
-                            .and_then(Result::ok);
+                        overview =
+                            tokio::time::timeout(WINGS_TIMEOUT, client.get_system_overview())
+                                .await
+                                .ok()
+                                .and_then(Result::ok);
                     }
                 }
 
@@ -131,7 +137,7 @@ mod get {
                             memory_used,
                             disk_used,
                             state: live.map(|r| {
-                                serde_json::to_value(&r.state)
+                                serde_json::to_value(r.state)
                                     .ok()
                                     .and_then(|v| v.as_str().map(str::to_string))
                                     .unwrap_or_default()

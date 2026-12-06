@@ -121,7 +121,8 @@ function NodeCard({ node }: { node: NodeCapacity }) {
                   </Badge>
                 </Table.Td>
                 <Table.Td>
-                  {formatMiB(server.memory_used)} / {server.memory_limit === 0 ? 'unlimited' : formatMiB(server.memory_limit)}
+                  {formatMiB(server.memory_used)} /{' '}
+                  {server.memory_limit === 0 ? 'unlimited' : formatMiB(server.memory_limit)}
                 </Table.Td>
                 <Table.Td>
                   {formatMiB(server.disk_used)} / {server.disk_limit === 0 ? 'unlimited' : formatMiB(server.disk_limit)}
