@@ -78,7 +78,7 @@ All sizes are in MiB, matching how the panel stores limits, and a limit of `0` m
 
 To build the zip yourself, zip the **contents** of this repository (not the folder):
 ```powershell
-tar -a -c -f dev_tylerbravin_capacity.c7s.zip Metadata.toml backend frontend
+tar.exe -a -c -f dev_tylerbravin_capacity.c7s.zip --exclude node_modules Metadata.toml backend frontend
 ```
 
 ---
